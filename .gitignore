@@ -1,0 +1,10 @@
+# Datos locales (se crean automáticamente al iniciar el servidor)
+data.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema
+.DS_Store
+Thumbs.db

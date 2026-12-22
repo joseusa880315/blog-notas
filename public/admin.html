@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel de administrador - Mis Notas</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-mark">
+        <div class="brand-icon">N</div>
+        <div>
+          <h1>Mis Notas</h1>
+          <p>Panel de administrador</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <strong id="header-user">Administrador</strong>
+        <button class="btn btn-secondary btn-small" id="logout-btn" style="margin-top:8px;">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="admin-layout">
+      <!-- LEFT COLUMN -->
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Crear usuario nuevo</h2>
+          </div>
+          <div class="panel-body">
+            <p class="section-lead" style="margin-bottom:16px;">Desde aquí el administrador puede crear las cuentas de los usuarios, una por una. Cada usuario recibirá su propio usuario y contraseña para leer sus notas.</p>
+            <div id="user-msg" class="msg"></div>
+            <form id="create-user-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="new-username">Nombre de usuario</label>
+                <input type="text" id="new-username" placeholder="ej. maria" autocomplete="off" required>
+                <div class="field-hint">Este es el nombre que usará para iniciar sesión (y el que pondrás al escribirle una nota).</div>
+              </div>
+              <div class="field">
+                <label for="new-displayname">Nombre para mostrar</label>
+                <input type="text" id="new-displayname" placeholder="ej. María López" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="new-password">Contraseña</label>
+                <input type="text" id="new-password" placeholder="Contraseña del usuario" autocomplete="off" required>
+                <div class="field-hint">Mínimo 4 caracteres. Se guarda de forma segura.</div>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-small" id="create-user-btn">Crear usuario</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Usuarios</h2>
+            <span class="count" id="users-count">0</span>
+          </div>
+          <div class="panel-body">
+            <div id="users-list-container">
+              <div class="empty-state">Cargando usuarios...</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Escribir una nota</h2>
+          </div>
+          <div class="panel-body">
+            <p class="section-lead" style="margin-bottom:16px;">Escribe una nota para un usuario específico. Solo ese usuario podrá verla cuando inicie sesión.</p>
+            <div id="note-msg" class="msg"></div>
+            <form id="create-note-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="target-username">Nombre del usuario destinatario</label>
+                <input type="text" id="target-username" list="users-datalist" placeholder="Escribe o elige el nombre del usuario" autocomplete="off" required>
+                <datalist id="users-datalist"></datalist>
+                <div class="field-hint">Coloca el nombre del usuario al que va dirigida esta nota. Si quieres escribirle a otro usuario, cambia el nombre aquí.</div>
+              </div>
+              <div class="field">
+                <label for="note-title">Título de la nota</label>
+                <input type="text" id="note-title" placeholder="Ej. Recordatorio de la semana" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="note-content">Contenido</label>
+                <textarea id="note-content" placeholder="Escribe aquí la nota para este usuario..." required></textarea>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="create-note-btn">Publicar nota</button>
+                <button type="button" class="btn btn-secondary" id="clear-note-btn">Limpiar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Notas publicadas</h2>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <select id="filter-user" class="filter-select">
+                <option value="">Todos los usuarios</option>
+              </select>
+              <span class="count" id="notes-count">0</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div id="admin-notes-container">
+              <div class="empty-state">Cargando notas...</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const headerUser = document.getElementById('header-user');
+      const logoutBtn = document.getElementById('logout-btn');
+
+      const userMsg = document.getElementById('user-msg');
+      const noteMsg = document.getElementById('note-msg');
+      const createUserForm = document.getElementById('create-user-form');
+      const createNoteForm = document.getElementById('create-note-form');
+      const usersListContainer = document.getElementById('users-list-container');
+      const usersDatalist = document.getElementById('users-datalist');
+      const filterUser = document.getElementById('filter-user');
+      const adminNotesContainer = document.getElementById('admin-notes-container');
+      const usersCount = document.getElementById('users-count');
+      const notesCount = document.getElementById('notes-count');
+      const targetUsernameInput = document.getElementById('target-username');
+
+      let cachedUsers = [];
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatDate(iso) {
+        try {
+          const d = new Date(iso);
+          return d.toLocaleDateString('es-MX', {
+            year: 'numeric', month: 'long', day: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+          });
+        } catch (e) { return iso; }
+      }
+
+      function showMsg(el, text, type) {
+        el.textContent = text;
+        el.className = 'msg show msg-' + type;
+      }
+      function clearMsg(el) {
+        el.textContent = '';
+        el.className = 'msg';
+      }
+
+      async function api(url, options) {
+        const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, options || {}));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || 'Error de servidor');
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function renderUsers(users) {
+        cachedUsers = users;
+        usersCount.textContent = users.length;
+
+        // datalist for note target
+        usersDatalist.innerHTML = users.map(u =>
+          `<option value="${escapeHtml(u.username)}">${escapeHtml(u.displayName || u.username)}</option>`
+        ).join('');
+
+        // filter select (preserve selection)
+        const currentFilter = filterUser.value;
+        filterUser.innerHTML = '<option value="">Todos los usuarios</option>' +
+          users.map(u => `<option value="${escapeHtml(u.username)}">${escapeHtml(u.displayName || u.username)} (@${escapeHtml(u.username)})</option>`).join('');
+        if (currentFilter && users.some(u => u.username === currentFilter)) {
+          filterUser.value = currentFilter;
+        }
+
+        if (!users.length) {
+          usersListContainer.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">&#128100;</div>
+              <p>No hay usuarios todavía.<br>Crea el primero con el formulario de arriba.</p>
+            </div>`;
+          return;
+        }
+
+        usersListContainer.innerHTML = '<ul class="user-list">' + users.map(u => `
+          <li class="user-item">
+            <div style="min-width:0;">
+              <span class="user-name">${escapeHtml(u.displayName || u.username)}</span>
+              <div class="user-meta">@${escapeHtml(u.username)} &middot; ${u.notesCount} ${u.notesCount === 1 ? 'nota' : 'notas'}</div>
+            </div>
+            <div class="user-actions">
+              <button class="icon-btn" title="Escribir nota a este usuario" data-pick="${escapeHtml(u.username)}">&#9997;</button>
+              <button class="icon-btn danger" title="Eliminar usuario" data-del-user="${escapeHtml(u.id)}" data-del-name="${escapeHtml(u.username)}">&times;</button>
+            </div>
+          </li>
+        `).join('') + '</ul>';
+      }
+
+      function renderNotes(notes) {
+        notesCount.textContent = notes.length;
+        if (!notes.length) {
+          const filtering = filterUser.value;
+          adminNotesContainer.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">&#128221;</div>
+              <p>${filtering ? 'No hay notas para este usuario.' : 'Aún no has publicado notas.<br>Escribe la primera usando el formulario de arriba.'}</p>
+            </div>`;
+          return;
+        }
+
+        adminNotesContainer.innerHTML = '<div class="notes-list">' + notes.map(n => `
+          <article class="note-card">
+            <div class="note-card-header">
+              <div style="min-width:0;">
+                <span class="note-target">Para: ${escapeHtml(n.targetDisplayName || n.targetUsername)} (@${escapeHtml(n.targetUsername)})</span>
+                <h3 class="note-title">${escapeHtml(n.title || 'Nota')}</h3>
+                <div class="note-meta">
+                  <span>${escapeHtml(formatDate(n.createdAt))}</span>
+                </div>
+              </div>
+            </div>
+            <p class="note-content">${escapeHtml(n.content)}</p>
+            <div class="note-footer">
+              <button class="btn btn-danger" data-del-note="${escapeHtml(n.id)}">Eliminar nota</button>
+            </div>
+          </article>
+        `).join('') + '</div>';
+      }
+
+      async function loadUsers() {
+        const data = await api('/api/admin/users');
+        renderUsers(data.users || []);
+      }
+
+      async function loadNotes() {
+        const username = filterUser.value.trim();
+        const qs = username ? '?username=' + encodeURIComponent(username) : '';
+        const data = await api('/api/admin/notes' + qs);
+        renderNotes(data.notes || []);
+      }
+
+      async function refreshAll() {
+        await Promise.all([loadUsers(), loadNotes()]);
+      }
+
+      // Events
+      logoutBtn.addEventListener('click', async () => {
+        try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+        window.location.href = '/';
+      });
+
+      createUserForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearMsg(userMsg);
+        const username = document.getElementById('new-username').value.trim();
+        const displayName = document.getElementById('new-displayname').value.trim();
+        const password = document.getElementById('new-password').value;
+        if (!username || !password) {
+          showMsg(userMsg, 'Escribe el nombre de usuario y la contraseña.', 'error');
+          return;
+        }
+        const btn = document.getElementById('create-user-btn');
+        btn.disabled = true;
+        btn.textContent = 'Creando...';
+        try {
+          await api('/api/admin/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, displayName, password })
+          });
+          showMsg(userMsg, `Usuario "${username}" creado correctamente. Ya puedes escribirle notas.`, 'success');
+          createUserForm.reset();
+          await loadUsers();
+          // prefill target if empty
+          if (!targetUsernameInput.value.trim()) targetUsernameInput.value = username.toLowerCase();
+        } catch (err) {
+          showMsg(userMsg, err.message || 'No se pudo crear el usuario.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Crear usuario';
+        }
+      });
+
+      createNoteForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearMsg(noteMsg);
+        const targetUsername = targetUsernameInput.value.trim();
+        const title = document.getElementById('note-title').value.trim();
+        const content = document.getElementById('note-content').value.trim();
+        if (!targetUsername) {
+          showMsg(noteMsg, 'Coloca el nombre del usuario destinatario.', 'error');
+          targetUsernameInput.focus();
+          return;
+        }
+        if (!content) {
+          showMsg(noteMsg, 'Escribe el contenido de la nota.', 'error');
+          return;
+        }
+        const btn = document.getElementById('create-note-btn');
+        btn.disabled = true;
+        btn.textContent = 'Publicando...';
+        try {
+          await api('/api/admin/notes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ targetUsername, title, content })
+          });
+          showMsg(noteMsg, `Nota publicada para "${targetUsername}".`, 'success');
+          document.getElementById('note-title').value = '';
+          document.getElementById('note-content').value = '';
+          // Keep target username so admin can write another note to same user or change it
+          await Promise.all([loadUsers(), loadNotes()]);
+        } catch (err) {
+          showMsg(noteMsg, err.message || 'No se pudo publicar la nota.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Publicar nota';
+        }
+      });
+
+      document.getElementById('clear-note-btn').addEventListener('click', () => {
+        document.getElementById('note-title').value = '';
+        document.getElementById('note-content').value = '';
+        clearMsg(noteMsg);
+      });
+
+      filterUser.addEventListener('change', () => { loadNotes().catch(handleLoadError); });
+
+      // Delegate clicks for pick/delete
+      document.addEventListener('click', async (e) => {
+        const pick = e.target.closest('[data-pick]');
+        if (pick) {
+          targetUsernameInput.value = pick.getAttribute('data-pick');
+          targetUsernameInput.focus();
+          showMsg(noteMsg, `Destinatario seleccionado: ${pick.getAttribute('data-pick')}. Ahora escribe la nota.`, 'info');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+
+        const delUserBtn = e.target.closest('[data-del-user]');
+        if (delUserBtn) {
+          const id = delUserBtn.getAttribute('data-del-user');
+          const name = delUserBtn.getAttribute('data-del-name');
+          if (!confirm(`¿Eliminar al usuario "${name}" y todas sus notas? Esta acción no se puede deshacer.`)) return;
+          try {
+            await api('/api/admin/users/' + encodeURIComponent(id), { method: 'DELETE' });
+            await refreshAll();
+          } catch (err) {
+            alert(err.message || 'No se pudo eliminar el usuario.');
+          }
+          return;
+        }
+
+        const delNoteBtn = e.target.closest('[data-del-note]');
+        if (delNoteBtn) {
+          const id = delNoteBtn.getAttribute('data-del-note');
+          if (!confirm('¿Eliminar esta nota?')) return;
+          try {
+            await api('/api/admin/notes/' + encodeURIComponent(id), { method: 'DELETE' });
+            await Promise.all([loadUsers(), loadNotes()]);
+          } catch (err) {
+            alert(err.message || 'No se pudo eliminar la nota.');
+          }
+        }
+      });
+
+      function handleLoadError(err) {
+        if (err.status === 401 || err.status === 403) {
+          window.location.href = '/';
+          return;
+        }
+        showMsg(noteMsg, 'Error al cargar datos: ' + (err.message || ''), 'error');
+      }
+
+      async function init() {
+        try {
+          const me = await api('/api/me');
+          if (!me.user) { window.location.href = '/'; return; }
+          if (me.user.role !== 'admin') { window.location.href = '/notas'; return; }
+          headerUser.textContent = me.user.displayName || me.user.username;
+          await refreshAll();
+        } catch (err) {
+          handleLoadError(err);
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

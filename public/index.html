@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis Notas - Iniciar sesión</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-mark">
+        <div class="brand-icon">N</div>
+        <div>
+          <h1>Mis Notas</h1>
+          <p>Un espacio personal de lectura</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span>Acceso privado</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page page-narrow">
+    <div class="card">
+      <div class="card-body">
+        <h2 class="section-title" id="page-title">Iniciar sesión</h2>
+        <p class="section-lead" id="page-lead">Entra con tu cuenta para leer las notas que el administrador escribió para ti.</p>
+
+        <div class="tabs" role="tablist" aria-label="Tipo de acceso">
+          <button class="tab-btn active" id="tab-user" role="tab" aria-selected="true" data-role="user">Soy usuario</button>
+          <button class="tab-btn" id="tab-admin" role="tab" aria-selected="false" data-role="admin">Administrador</button>
+        </div>
+
+        <div id="login-msg" class="msg" role="alert"></div>
+
+        <!-- LOGIN FORM -->
+        <form id="login-form" class="form-grid" novalidate>
+          <div class="field">
+            <label for="username">Nombre de usuario</label>
+            <input type="text" id="username" name="username" autocomplete="username" placeholder="Tu usuario" required>
+          </div>
+          <div class="field">
+            <label for="password">Contraseña</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Tu contraseña" required>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="login-btn">Entrar</button>
+          </div>
+        </form>
+
+        <!-- ADMIN REGISTER FORM (hidden by default) -->
+        <form id="register-admin-form" class="form-grid" novalidate style="display:none;">
+          <div class="field">
+            <label for="reg-displayname">Nombre para mostrar</label>
+            <input type="text" id="reg-displayname" placeholder="Ej. Administrador" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="reg-username">Nombre de usuario (admin)</label>
+            <input type="text" id="reg-username" placeholder="Ej. admin" autocomplete="off" required>
+            <div class="field-hint">Con este usuario iniciarás sesión como administrador.</div>
+          </div>
+          <div class="input-row">
+            <div class="field">
+              <label for="reg-password">Contraseña</label>
+              <input type="password" id="reg-password" placeholder="Mínimo 4 caracteres" autocomplete="new-password" required>
+            </div>
+            <div class="field">
+              <label for="reg-password2">Confirmar contraseña</label>
+              <input type="password" id="reg-password2" placeholder="Repite la contraseña" autocomplete="new-password" required>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="register-admin-btn">Crear cuenta de administrador</button>
+            <button type="button" class="btn btn-secondary" id="back-to-login-btn">Volver a iniciar sesión</button>
+          </div>
+        </form>
+
+        <div class="divider"></div>
+
+        <div class="info-box" id="user-hint">
+          <strong>¿Eres usuario?</strong> Ingresa el nombre de usuario y la contraseña que te dio el administrador. Solo podrás ver las notas escritas para ti.
+        </div>
+        <div class="info-box" id="admin-hint" style="display:none;">
+          <strong>Acceso de administrador.</strong> Desde aquí puedes entrar para escribir notas a cada usuario y crear sus cuentas.
+          <div id="admin-setup-hint" style="margin-top:8px; display:none;">
+            <span style="color:#7a7a70;">¿Primera vez?</span>
+            <button type="button" id="show-register-btn" style="background:none;border:none;color:#2f6b4f;font-weight:700;cursor:pointer;padding:0;font:inherit;text-decoration:underline;font-family:'Trebuchet MS','Segoe UI',sans-serif;font-size:13px;">Crea la cuenta de administrador aquí</button>.
+          </div>
+          <div id="admin-exists-hint" style="margin-top:8px; display:none; color:#7a7a70;">
+            Ya existe una cuenta de administrador. Inicia sesión con tus datos.
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+      const loginForm = document.getElementById('login-form');
+      const registerForm = document.getElementById('register-admin-form');
+      const msg = document.getElementById('login-msg');
+      const loginBtn = document.getElementById('login-btn');
+      const registerBtn = document.getElementById('register-admin-btn');
+      const userHint = document.getElementById('user-hint');
+      const adminHint = document.getElementById('admin-hint');
+      const adminSetupHint = document.getElementById('admin-setup-hint');
+      const adminExistsHint = document.getElementById('admin-exists-hint');
+      const showRegisterBtn = document.getElementById('show-register-btn');
+      const backToLoginBtn = document.getElementById('back-to-login-btn');
+      const usernameInput = document.getElementById('username');
+      const pageTitle = document.getElementById('page-title');
+      const pageLead = document.getElementById('page-lead');
+
+      let currentRole = 'user';
+      let hasAdmin = true;
+      let mode = 'login'; // 'login' | 'register-admin'
+
+      function showMsg(text, type) {
+        msg.textContent = text;
+        msg.className = 'msg show msg-' + type;
+      }
+      function clearMsg() {
+        msg.textContent = '';
+        msg.className = 'msg';
+      }
+
+      function render() {
+        tabs.forEach((t) => {
+          const active = t.dataset.role === currentRole;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        const showRegister = currentRole === 'admin' && mode === 'register-admin';
+        loginForm.style.display = showRegister ? 'none' : 'grid';
+        registerForm.style.display = showRegister ? 'grid' : 'none';
+
+        userHint.style.display = currentRole === 'user' ? 'block' : 'none';
+        adminHint.style.display = currentRole === 'admin' ? 'block' : 'none';
+
+        if (currentRole === 'admin') {
+          adminSetupHint.style.display = (!hasAdmin && mode === 'login') ? 'block' : 'none';
+          adminExistsHint.style.display = (hasAdmin && mode === 'login') ? 'block' : 'none';
+        }
+
+        if (showRegister) {
+          pageTitle.textContent = 'Crear cuenta de administrador';
+          pageLead.textContent = 'Crea la cuenta principal del administrador. Con ella podrás entrar al panel y crear usuarios.';
+        } else {
+          pageTitle.textContent = 'Iniciar sesión';
+          pageLead.textContent = currentRole === 'admin'
+            ? 'Entra con tu cuenta de administrador para escribir notas y gestionar usuarios.'
+            : 'Entra con tu cuenta para leer las notas que el administrador escribió para ti.';
+        }
+
+        usernameInput.placeholder = currentRole === 'admin' ? 'Usuario administrador' : 'Tu usuario';
+      }
+
+      function setRole(role) {
+        currentRole = role;
+        mode = 'login';
+        clearMsg();
+        render();
+      }
+
+      tabs.forEach((t) => t.addEventListener('click', () => setRole(t.dataset.role)));
+
+      showRegisterBtn.addEventListener('click', () => {
+        mode = 'register-admin';
+        clearMsg();
+        render();
+      });
+      backToLoginBtn.addEventListener('click', () => {
+        mode = 'login';
+        clearMsg();
+        render();
+      });
+
+      async function loadSetupStatus() {
+        try {
+          const res = await fetch('/api/setup-status', { credentials: 'same-origin' });
+          const data = await res.json();
+          hasAdmin = !!data.hasAdmin;
+          // If no admin exists yet, steer the user toward admin setup.
+          if (!hasAdmin) {
+            currentRole = 'admin';
+            mode = 'register-admin';
+          }
+          render();
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      // Redirect if already logged in
+      fetch('/api/me', { credentials: 'same-origin' })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data && data.user) {
+            window.location.href = data.user.role === 'admin' ? '/admin' : '/notas';
+            return;
+          }
+          loadSetupStatus();
+        })
+        .catch(() => { loadSetupStatus(); });
+
+      loginForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        clearMsg();
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        if (!username || !password) {
+          showMsg('Escribe tu usuario y contraseña.', 'error');
+          return;
+        }
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'Entrando...';
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ username, password, role: currentRole })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showMsg(data.error || 'No se pudo iniciar sesión.', 'error');
+            return;
+          }
+          window.location.href = data.user.role === 'admin' ? '/admin' : '/notas';
+        } catch (err) {
+          showMsg('No se pudo conectar con el servidor.', 'error');
+        } finally {
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'Entrar';
+        }
+      });
+
+      registerForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        clearMsg();
+        const displayName = document.getElementById('reg-displayname').value.trim();
+        const username = document.getElementById('reg-username').value.trim();
+        const password = document.getElementById('reg-password').value;
+        const password2 = document.getElementById('reg-password2').value;
+
+        if (!username || !password) {
+          showMsg('Escribe el usuario y la contraseña del administrador.', 'error');
+          return;
+        }
+        if (password.length < 4) {
+          showMsg('La contraseña debe tener al menos 4 caracteres.', 'error');
+          return;
+        }
+        if (password !== password2) {
+          showMsg('Las contraseñas no coinciden.', 'error');
+          return;
+        }
+
+        registerBtn.disabled = true;
+        registerBtn.textContent = 'Creando cuenta...';
+        try {
+          const res = await fetch('/api/register-admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ username, displayName, password })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showMsg(data.error || 'No se pudo crear la cuenta de administrador.', 'error');
+            return;
+          }
+          showMsg('Cuenta de administrador creada. Ahora inicia sesión con tu usuario y contraseña.', 'success');
+          hasAdmin = true;
+          mode = 'login';
+          document.getElementById('username').value = username;
+          document.getElementById('password').value = '';
+          registerForm.reset();
+          render();
+        } catch (err) {
+          showMsg('No se pudo conectar con el servidor.', 'error');
+        } finally {
+          registerBtn.disabled = false;
+          registerBtn.textContent = 'Crear cuenta de administrador';
+        }
+      });
+
+      // Initial render (before status loads)
+      render();
+    })();
+  </script>
+</body>
+</html>

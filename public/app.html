@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis Notas</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-mark">
+        <div class="brand-icon">N</div>
+        <div>
+          <h1>Mis Notas</h1>
+          <p>Tu espacio personal de lectura</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <strong id="header-user">...</strong>
+        <button class="btn btn-secondary btn-small" id="logout-btn" style="margin-top:8px;">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page page-narrow">
+    <div class="welcome-banner">
+      <h2 id="welcome-title">Hola</h2>
+      <p>Aquí encontrarás las notas que el administrador escribió para ti. Solo tú puedes verlas.</p>
+    </div>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <h2>Tus notas</h2>
+        <span class="user-badge" id="notes-count">0 notas</span>
+      </div>
+    </div>
+
+    <div id="page-msg" class="msg" role="alert"></div>
+    <div id="notes-container" class="notes-list">
+      <div class="empty-state">
+        <div class="empty-icon">...</div>
+        <p>Cargando tus notas...</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const headerUser = document.getElementById('header-user');
+      const welcomeTitle = document.getElementById('welcome-title');
+      const notesContainer = document.getElementById('notes-container');
+      const notesCount = document.getElementById('notes-count');
+      const pageMsg = document.getElementById('page-msg');
+      const logoutBtn = document.getElementById('logout-btn');
+
+      function showMsg(text, type) {
+        pageMsg.textContent = text;
+        pageMsg.className = 'msg show msg-' + type;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatDate(iso) {
+        try {
+          const d = new Date(iso);
+          return d.toLocaleDateString('es-MX', {
+            year: 'numeric', month: 'long', day: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+          });
+        } catch (e) {
+          return iso;
+        }
+      }
+
+      async function api(url, options) {
+        const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, options || {}));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || 'Error de servidor');
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function renderNotes(notes) {
+        notesCount.textContent = notes.length + (notes.length === 1 ? ' nota' : ' notas');
+        if (!notes.length) {
+          notesContainer.innerHTML = `
+            <div class="card">
+              <div class="empty-state" style="padding: 40px 20px;">
+                <div class="empty-icon" style="font-size:34px; margin-bottom:10px;">&#9997;</div>
+                <p style="margin:0 0 6px; font-size:16px; color:#4a4a42; font-family: Georgia, serif;">Aún no tienes notas</p>
+                <p style="margin:0;">Cuando el administrador escriba una nota para ti, aparecerá aquí.</p>
+              </div>
+            </div>`;
+          return;
+        }
+
+        notesContainer.innerHTML = notes.map((n) => `
+          <article class="note-card">
+            <div class="note-card-header">
+              <div>
+                <h3 class="note-title">${escapeHtml(n.title || 'Nota')}</h3>
+                <div class="note-meta">
+                  <span>Por ${escapeHtml(n.authorName || 'Administrador')}</span>
+                  <span>${escapeHtml(formatDate(n.createdAt))}</span>
+                </div>
+              </div>
+            </div>
+            <p class="note-content">${escapeHtml(n.content)}</p>
+          </article>
+        `).join('');
+      }
+
+      async function load() {
+        try {
+          const me = await api('/api/me');
+          if (!me.user) {
+            window.location.href = '/';
+            return;
+          }
+          if (me.user.role === 'admin') {
+            window.location.href = '/admin';
+            return;
+          }
+          const name = me.user.displayName || me.user.username;
+          headerUser.textContent = name;
+          welcomeTitle.textContent = 'Hola, ' + name;
+
+          const data = await api('/api/notes');
+          renderNotes(data.notes || []);
+        } catch (err) {
+          if (err.status === 401 || err.status === 403) {
+            window.location.href = '/';
+            return;
+          }
+          showMsg('No se pudieron cargar tus notas. ' + (err.message || ''), 'error');
+          notesContainer.innerHTML = '';
+        }
+      }
+
+      logoutBtn.addEventListener('click', async () => {
+        try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+        window.location.href = '/';
+      });
+
+      load();
+    })();
+  </script>
+</body>
+</html>
