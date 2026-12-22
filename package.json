@@ -1,0 +1,13 @@
+{
+  "name": "blog-notas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blog de notas personales con acceso por usuario y panel de administrador",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
